@@ -125,7 +125,7 @@
     if (!SpeechRecognition) return null;
 
     const engine = new SpeechRecognition();
-    engine.lang = "ar-JO";
+    engine.lang = "ar-SA";
     // على iOS Safari يكون continuous = false أكثر استقراراً لإخراج النتائج النهائية
     engine.continuous = !isIOS;
     engine.interimResults = isIOS;
