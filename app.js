@@ -1,4 +1,3 @@
-
 (() => {
   "use strict";
 
@@ -19,6 +18,8 @@
   const STORE_KEY = "misbah_voice_counts_v1";
   const counts = JSON.parse(localStorage.getItem(STORE_KEY) || "{}");
 
+  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+
   let recognition = null;
   let listening = false;
   let manuallyStopped = true;
@@ -27,9 +28,10 @@
   let toastTimer = null;
 
   const aliases = {
-    "الله أكبر": ["الله أكبر", "الله واكبر", "اللّه أكبر", "اللهُ أكبر"],
-    "سبحان الله": ["سبحان الله", "سبحانلله", "سبحان اللهِ"],
-    "الحمد لله": ["الحمد لله", "الحمدلله", "الحمد للهِ"],
+    "استغفر الله": ["استغفر الله", "أستغفر الله", "استغفرالله", "أستغفرالله"],
+    "الله أكبر": ["الله أكبر", "الله واكبر", "اللّه أكبر", "اللهُ أكبر", "الله اكبر"],
+    "سبحان الله": ["سبحان الله", "سبحانلله", "سبحان اللهِ", "سبحانالله"],
+    "الحمد لله": ["الحمد لله", "الحمدلله", "الحمد للهِ", "الحمدلله"],
     "لا إله إلا الله": ["لا إله إلا الله", "لا اله الا الله", "لا إله الا الله", "لا اله إلا الله"]
   };
 
@@ -79,7 +81,6 @@
     toastTimer = setTimeout(() => toast.classList.remove("show"), 3300);
   }
 
-  // حساب عدد مرات تكرار الذكر داخل النص المتعرف عليه
   function countMatches(transcript) {
     const heard = normalize(transcript);
     const variants = aliases[currentDhikr()] || [currentDhikr()];
@@ -125,8 +126,9 @@
 
     const engine = new SpeechRecognition();
     engine.lang = "ar-JO";
-    engine.continuous = true;
-    engine.interimResults = false;
+    // على iOS Safari يكون continuous = false أكثر استقراراً لإخراج النتائج النهائية
+    engine.continuous = !isIOS;
+    engine.interimResults = isIOS;
     engine.maxAlternatives = 3;
 
     engine.onstart = () => {
@@ -143,9 +145,13 @@
       for (let i = event.resultIndex; i < event.results.length; i++) {
         const result = event.results[i];
 
-        if (!result.isFinal) continue;
+        if (!result.isFinal) {
+          if (isIOS && result[0] && result[0].transcript) {
+            lastHeard.textContent = result[0].transcript.trim() + " ...";
+          }
+          continue;
+        }
 
-        // منع معالجة نتيجة التعرف نفسها مرتين
         if (processedResults.has(i)) continue;
         processedResults.add(i);
 
@@ -177,12 +183,14 @@
         clearTimeout(restartTimer);
         setStatus("إذن الميكروفون غير متاح", false);
         recognitionTitle.textContent = "تعذر الوصول إلى الميكروفون";
-        recognitionDetail.textContent = "تحقق من إعدادات الموقع في Safari ثم حاول مجدداً.";
+        recognitionDetail.textContent = "تحقق من إعدادات الموقع في Safari وتفعيل الإملاء الصوتي ثم حاول مجدداً.";
         showToast("اسمح للمتصفح باستخدام الميكروفون من إعدادات الموقع.");
       } else if (event.error === "audio-capture") {
-        recognitionDetail.textContent = "لم يتم العثور على ميكروفون متاح.";
+        recognitionDetail.textContent = "لم يتم العثور على ميكروفون متاح (" + event.error + ").";
       } else if (event.error === "network") {
-        recognitionDetail.textContent = "تعذر الاتصال بخدمة التعرف الصوتي. تحقق من الإنترنت.";
+        recognitionDetail.textContent = "تعذر الاتصال بخدمة التعرف الصوتي (" + event.error + ").";
+      } else if (event.error !== "no-speech" && event.error !== "aborted") {
+        recognitionDetail.textContent = "تنبيه التعرّف الصوتي: " + event.error;
       }
     };
 
@@ -196,10 +204,8 @@
 
         try {
           engine.start();
-        } catch (_) {
-          // تجاهل محاولة التشغيل إذا كان المحرك يعمل بالفعل
-        }
-      }, 150);
+        } catch (_) {}
+      }, isIOS ? 300 : 150);
     };
 
     return engine;
